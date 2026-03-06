@@ -1,0 +1,139 @@
+using UnityEngine;
+using System.Collections;
+using System.Collections.Generic;
+
+[RequireComponent(typeof(SpriteRenderer))]
+public class Matchable : Movable
+{
+    private MatchablePool pool;
+    private MatchableGrid grid;
+
+    private Cursor cursor;
+    
+    private int type;
+
+    public int Type
+    {
+        get
+        {
+            return type;
+        }
+    }
+    private MatchType powerup = MatchType.invalid;
+
+    public bool IsGem
+    {
+        get
+        {
+            return powerup == MatchType.match5;
+        }
+    }
+
+    private SpriteRenderer spriteRenderer;
+
+    //where is this matchable in the grid? (x,y)
+    public Vector2Int position;
+
+    private void Awake()
+    {
+        cursor = Cursor.Instance;
+        pool = (MatchablePool) MatchablePool.Instance;
+        grid = (MatchableGrid) MatchableGrid.Instance;
+        spriteRenderer = GetComponent<SpriteRenderer>();
+    }
+
+    public void SetType(int type, Sprite sprite, Color color)
+    {
+        this.type = type;
+        spriteRenderer.sprite = sprite;
+        spriteRenderer.color = color;
+    }
+
+    public IEnumerator Resolve(Transform collectionPoint)
+    {
+        //if matches is a powerup, resolve it as such
+        if(powerup != MatchType.invalid)
+        {
+            // resolve a match4 powerup
+            if (powerup == MatchType.match4)
+            {
+                // score everything adjacent to this
+                grid.MatchAllAdjacent(this);
+            }
+
+            // resolve a cross powerup
+            if(powerup == MatchType.cross)
+            {
+                grid.MatchRowAndColumn(this);
+            }
+
+            powerup = MatchType.invalid;
+        }
+        if(collectionPoint == null)
+            yield break;
+
+        spriteRenderer.sortingOrder = 2;
+
+        //move off the grid to a collection point
+        yield return StartCoroutine(MoveToTransform(collectionPoint));
+        
+        //reset
+        spriteRenderer.sortingOrder = 1;
+
+        //return back to the pool
+        pool.ReturnObjectToPool(this);
+    }
+
+    //change the sprite of this matchable to a powerup while retaining colour and type
+    public Matchable Upgrade(MatchType powerupType, Sprite powerUpSprite)
+    {
+        if(powerup != MatchType.invalid)
+        {
+            idle = false;
+            StartCoroutine(Resolve(null));
+            idle = true;
+        }
+        if(powerupType == MatchType.match5)
+        {
+            type = -1;
+            spriteRenderer.color = Color.white;
+        }
+
+        powerup = powerupType;
+        spriteRenderer.sprite = powerUpSprite;
+
+        return this;
+    }
+
+    //set the sorting order of the sprite renderer, so that it appears above or below other matchables
+    public int SortingOrder
+    {
+        set
+        {
+            spriteRenderer.sortingOrder = value;
+        }
+    }
+
+    private void OnMouseDown()
+    {
+        Debug.Log("Clicked on " + gameObject.name); // Add this line
+
+        cursor.SelectFirst(this);
+    }
+
+    private void OnMouseUp()
+    {
+        cursor.SelectFirst(null);
+    }
+
+    private void OnMouseEnter()
+    {
+        cursor.SelectSecond(this);
+    }
+
+    public override string ToString()
+    {
+        return gameObject.name;
+    }
+
+}
